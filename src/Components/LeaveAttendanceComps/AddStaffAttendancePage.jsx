@@ -1,0 +1,964 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+    Box, Card, CardContent, Grid, Typography, Button, Chip,
+    Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+    Avatar, Select, MenuItem, TextField, InputAdornment,
+    Switch, Tooltip, CircularProgress, Alert, IconButton, Menu, Divider,
+    Popover, Paper,
+} from '@mui/material';
+import SaveIcon from '@mui/icons-material/Save';
+import SearchIcon from '@mui/icons-material/Search';
+import PeopleIcon from '@mui/icons-material/People';
+import EventIcon from '@mui/icons-material/Event';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import LogoutIcon from '@mui/icons-material/Logout';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import EditNoteIcon from '@mui/icons-material/EditNote';
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import DoneAllIcon from '@mui/icons-material/DoneAll';
+import ClearAllIcon from '@mui/icons-material/ClearAll';
+import FlashOnIcon from '@mui/icons-material/FlashOn';
+import StickyNote2Icon from '@mui/icons-material/StickyNote2';
+import axios from 'axios';
+import { useSelector } from 'react-redux';
+import { getAttendanceTeacherBefor, postAttendanceTeachers, updateTeachersAttendance } from '../../Api/Api';
+import SnackBar from '../SnackBar';
+
+const today = new Date().toISOString().split('T')[0];
+const token = "123";
+
+// ─── Time / status logic ─────────────────────────────────────────────────────
+const SCHOOL_START_HOUR = 9;       // 9:00 AM expected
+const LATE_THRESHOLD_MIN = 15;     // > 9:15 → Late
+const DEFAULT_CHECK_OUT = '17:00'; // 5:00 PM default for bulk fill
+
+// ─── Display maps ────────────────────────────────────────────────────────────
+const USER_TYPE_CONFIG = {
+    'Teacher':     { color: '#059669', bg: '#F0FDF4' },
+    'Staff':       { color: '#0891B2', bg: '#F0F9FA' },
+    'Admin':       { color: '#1D4ED8', bg: '#EFF6FF' },
+    'Super Admin': { color: '#7C3AED', bg: '#F5F3FF' },
+};
+
+const ROLE_CONFIG = {
+    'Teaching Staff':     { color: '#6D28D9', bg: '#EDE9FE' },
+    'Non Teaching Staff': { color: '#0891B2', bg: '#F0F9FA' },
+    'Supporting Staff':   { color: '#EA580C', bg: '#FFF7ED' },
+};
+
+const STATUS_STYLE = {
+    'Present':  { color: '#16A34A', bg: '#DCFCE7', border: '#86EFAC' },
+    'Absent':   { color: '#DC2626', bg: '#FEE2E2', border: '#FCA5A5' },
+    'Late':     { color: '#EA580C', bg: '#FFEDD5', border: '#FDBA74' },
+    'On Leave': { color: '#2563EB', bg: '#DBEAFE', border: '#93C5FD' },
+};
+
+const USER_TYPE_DISPLAY = {
+    'teacher':    'Teacher',
+    'staff':      'Staff',
+    'admin':      'Admin',
+    'superadmin': 'Super Admin',
+};
+
+const ROLE_FROM_USER_TYPE = {
+    'teacher':    'Teaching Staff',
+    'staff':      'Supporting Staff',
+    'admin':      'Non Teaching Staff',
+    'superadmin': 'Non Teaching Staff',
+};
+
+const STATUS_API_TO_UI = {
+    'present': 'Present',
+    'absent':  'Absent',
+    'late':    'Late',
+    'leave':   'On Leave',
+};
+
+const STATUS_UI_TO_API = {
+    'Present':  'present',
+    'Absent':   'absent',
+    'Late':     'late',
+    'On Leave': 'leave',
+};
+
+const UI_TO_API_USER_TYPE = {
+    'Teacher':     'teacher',
+    'Staff':       'staff',
+    'Admin':       'admin',
+    'Super Admin': 'superadmin',
+};
+
+const FETCH_USER_TYPES = ['teacher', 'staff', 'admin'];
+
+const STATUS_OPTIONS = ['Present', 'Late', 'Absent', 'On Leave'];
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+const toHHmm = (date = new Date()) =>
+    `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+
+const getCurrentTime = () => toHHmm(new Date());
+
+const isoToApiDate = (isoDate) => {
+    const [y, m, d] = isoDate.split('-');
+    return `${d}-${m}-${y}`;
+};
+
+const parseHHmm = (hhmm) => {
+    if (!hhmm) return null;
+    const [h, m] = hhmm.split(':').map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) return null;
+    return h * 60 + m;
+};
+
+const isLateTime = (checkInHHmm) => {
+    const mins = parseHHmm(checkInHHmm);
+    if (mins === null) return false;
+    return mins > (SCHOOL_START_HOUR * 60 + LATE_THRESHOLD_MIN);
+};
+
+const computeWorkingHours = (checkIn, checkOut) => {
+    const a = parseHHmm(checkIn);
+    const b = parseHHmm(checkOut);
+    if (a === null || b === null || b <= a) return null;
+    const diff = b - a;
+    const h = Math.floor(diff / 60);
+    const m = diff % 60;
+    return { hours: h, minutes: m, label: `${h}h ${m}m`, totalMinutes: diff };
+};
+
+// ─── Component ───────────────────────────────────────────────────────────────
+export default function AddStaffAttendancePage() {
+    const user = useSelector(state => state.auth);
+    const currentUserRoll = user?.rollNumber || '';
+
+    const [attendanceDate, setAttendanceDate] = useState(today);
+    const [userTypeFilter, setUserTypeFilter] = useState('Teacher');
+    const [searchText, setSearchText] = useState('');
+
+    const [staffList, setStaffList] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [isAttendanceAddedMap, setIsAttendanceAddedMap] = useState({});
+
+    const isMounted = useRef(false);
+
+    // Per-row state
+    const [attendanceMarks, setAttendanceMarks] = useState({}); // id → 'Present' | ...
+    const [checkInTimes, setCheckInTimes]       = useState({}); // id → 'HH:MM'
+    const [checkOutTimes, setCheckOutTimes]     = useState({}); // id → 'HH:MM'
+    const [rowNotes, setRowNotes]               = useState({}); // id → text
+
+    // Bulk-time controls
+    const [sameTimeEnabled, setSameTimeEnabled] = useState(false);
+    const [globalCheckIn, setGlobalCheckIn]     = useState('');
+    const [globalCheckOut, setGlobalCheckOut]   = useState('');
+
+    // Notes popover
+    const [notesAnchor, setNotesAnchor] = useState(null);
+    const [notesTargetId, setNotesTargetId] = useState(null);
+
+    // Bulk menu
+    const [bulkMenuAnchor, setBulkMenuAnchor] = useState(null);
+
+    // SnackBar
+    const [open, setOpen] = useState(false);
+    const [status, setStatus] = useState(false);
+    const [color, setColor] = useState(false);
+    const [message, setMessage] = useState('');
+    const showSnack = (msg, success) => {
+        setMessage(msg); setOpen(true); setColor(success); setStatus(success);
+    };
+
+    // ─── Data fetch ──────────────────────────────────────────────────────────
+    const mapStaffItem = (item) => {
+        const apiUType = item.userType?.toLowerCase() || '';
+        const existingCheckIn = item.dateTime ? (item.dateTime.split(' ')[1] || '') : '';
+        return {
+            id: item.rollNumber,
+            rollNumber: item.rollNumber,
+            name: item.name,
+            userType: USER_TYPE_DISPLAY[apiUType] || item.userType,
+            role: ROLE_FROM_USER_TYPE[apiUType] || 'Non Teaching Staff',
+            avatar: item.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase(),
+            filePath: item.filePath || '',
+            existingStatus: item.status || '',
+            existingCheckIn,
+            existingCheckOut: item.checkOut || '',
+            existingNotes: item.notes || '',
+        };
+    };
+
+    const initRowState = (staff) => {
+        const marks = {}, ins = {}, outs = {}, notes = {};
+        staff.forEach(s => {
+            marks[s.id] = STATUS_API_TO_UI[s.existingStatus.toLowerCase()] || 'Present';
+            ins[s.id]   = s.existingCheckIn;
+            outs[s.id]  = s.existingCheckOut;
+            notes[s.id] = s.existingNotes;
+        });
+        return { marks, ins, outs, notes };
+    };
+
+    const fetchStaffList = async (date) => {
+        setLoading(true);
+        const formattedDate = isoToApiDate(date);
+        try {
+            const results = await Promise.allSettled(
+                FETCH_USER_TYPES.map(uType =>
+                    axios.get(getAttendanceTeacherBefor, {
+                        params: { Date: formattedDate, UserType: uType },
+                        headers: { Authorization: `Bearer ${token}` },
+                    })
+                )
+            );
+
+            const allStaff = [];
+            const addedMap = {};
+            results.forEach((result, i) => {
+                const uiType = USER_TYPE_DISPLAY[FETCH_USER_TYPES[i]];
+                if (result.status === 'fulfilled' && !result.value.data.error) {
+                    const { details = [], isAttendanceAdded: flag } = result.value.data;
+                    addedMap[uiType] = flag === 'Y';
+                    details.forEach(item => allStaff.push(mapStaffItem(item)));
+                } else {
+                    addedMap[uiType] = false;
+                }
+            });
+
+            setStaffList(allStaff);
+            setIsAttendanceAddedMap(addedMap);
+            const { marks, ins, outs, notes } = initRowState(allStaff);
+            setAttendanceMarks(marks); setCheckInTimes(ins); setCheckOutTimes(outs); setRowNotes(notes);
+        } catch {
+            showSnack('Failed to load staff list', false);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const fetchUserType = async (date, uiType) => {
+        const apiUType = UI_TO_API_USER_TYPE[uiType] || uiType.toLowerCase();
+        setLoading(true);
+        const formattedDate = isoToApiDate(date);
+        try {
+            const res = await axios.get(getAttendanceTeacherBefor, {
+                params: { Date: formattedDate, UserType: apiUType },
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!res.data.error) {
+                const { details = [], isAttendanceAdded: flag } = res.data;
+                const newStaff = details.map(item => mapStaffItem(item));
+
+                setStaffList(prev => [...prev.filter(s => s.userType !== uiType), ...newStaff]);
+                setIsAttendanceAddedMap(prev => ({ ...prev, [uiType]: flag === 'Y' }));
+
+                const apply = (prev, key) => {
+                    const updated = { ...prev };
+                    newStaff.forEach(s => {
+                        if (key === 'marks')  updated[s.id] = STATUS_API_TO_UI[s.existingStatus.toLowerCase()] || 'Present';
+                        if (key === 'ins')    updated[s.id] = s.existingCheckIn;
+                        if (key === 'outs')   updated[s.id] = s.existingCheckOut;
+                        if (key === 'notes')  updated[s.id] = s.existingNotes;
+                    });
+                    return updated;
+                };
+                setAttendanceMarks(prev => apply(prev, 'marks'));
+                setCheckInTimes(prev   => apply(prev, 'ins'));
+                setCheckOutTimes(prev  => apply(prev, 'outs'));
+                setRowNotes(prev       => apply(prev, 'notes'));
+            }
+        } catch {
+            showSnack('Failed to reload staff data', false);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        isMounted.current = false;
+        fetchStaffList(attendanceDate);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [attendanceDate]);
+
+    useEffect(() => {
+        if (!isMounted.current) { isMounted.current = true; return; }
+        fetchUserType(attendanceDate, userTypeFilter);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [userTypeFilter]);
+
+    // ─── Derived ─────────────────────────────────────────────────────────────
+    const needsTime = (id) => {
+        const s = attendanceMarks[id];
+        return s === 'Present' || s === 'Late';
+    };
+
+    const userTypes = Object.keys(USER_TYPE_CONFIG);
+
+    const filteredStaff = useMemo(() =>
+        staffList.filter(s => {
+            const matchUserType = s.userType === userTypeFilter;
+            const q = searchText.trim().toLowerCase();
+            const matchSearch = !q ||
+                s.name.toLowerCase().includes(q) ||
+                String(s.rollNumber).toLowerCase().includes(q);
+            return matchUserType && matchSearch;
+        }),
+        [staffList, userTypeFilter, searchText]
+    );
+
+    const counts = useMemo(() => ({
+        present: filteredStaff.filter(s => attendanceMarks[s.id] === 'Present').length,
+        absent:  filteredStaff.filter(s => attendanceMarks[s.id] === 'Absent').length,
+        late:    filteredStaff.filter(s => attendanceMarks[s.id] === 'Late').length,
+        onLeave: filteredStaff.filter(s => attendanceMarks[s.id] === 'On Leave').length,
+    }), [filteredStaff, attendanceMarks]);
+
+    const isCurrentTypeAdded = isAttendanceAddedMap[userTypeFilter] || false;
+
+    // ─── Handlers ────────────────────────────────────────────────────────────
+    const handleMarkChange = (id, newMark) => {
+        setAttendanceMarks(prev => ({ ...prev, [id]: newMark }));
+        if (newMark === 'Absent' || newMark === 'On Leave') {
+            setCheckInTimes(prev => ({ ...prev, [id]: '' }));
+            setCheckOutTimes(prev => ({ ...prev, [id]: '' }));
+        }
+    };
+
+    const handleCheckInChange = (id, value) => {
+        setCheckInTimes(prev => ({ ...prev, [id]: value }));
+        // Auto-suggest Late if currently marked Present and time is late
+        if (attendanceMarks[id] === 'Present' && isLateTime(value)) {
+            setAttendanceMarks(prev => ({ ...prev, [id]: 'Late' }));
+        } else if (attendanceMarks[id] === 'Late' && value && !isLateTime(value)) {
+            setAttendanceMarks(prev => ({ ...prev, [id]: 'Present' }));
+        }
+    };
+
+    const handleCheckOutChange = (id, value) => {
+        const checkIn = checkInTimes[id];
+        if (checkIn && parseHHmm(value) !== null && parseHHmm(value) <= parseHHmm(checkIn)) {
+            showSnack('Check-out must be after check-in', false);
+            return;
+        }
+        setCheckOutTimes(prev => ({ ...prev, [id]: value }));
+    };
+
+    const applyGlobalCheckIn = (time) => {
+        setGlobalCheckIn(time);
+        setCheckInTimes(prev => {
+            const updated = { ...prev };
+            filteredStaff.forEach(s => { if (needsTime(s.id)) updated[s.id] = time; });
+            return updated;
+        });
+        // Auto-late sync
+        if (time) {
+            setAttendanceMarks(prev => {
+                const updated = { ...prev };
+                filteredStaff.forEach(s => {
+                    if (updated[s.id] === 'Present' && isLateTime(time)) updated[s.id] = 'Late';
+                    else if (updated[s.id] === 'Late' && !isLateTime(time)) updated[s.id] = 'Present';
+                });
+                return updated;
+            });
+        }
+    };
+
+    const applyGlobalCheckOut = (time) => {
+        setGlobalCheckOut(time);
+        setCheckOutTimes(prev => {
+            const updated = { ...prev };
+            filteredStaff.forEach(s => { if (needsTime(s.id)) updated[s.id] = time; });
+            return updated;
+        });
+    };
+
+    const handleFillCurrentTime = () => {
+        const now = getCurrentTime();
+        setCheckInTimes(prev => {
+            const updated = { ...prev };
+            filteredStaff.forEach(s => {
+                if (needsTime(s.id) && !updated[s.id]) updated[s.id] = now;
+            });
+            return updated;
+        });
+    };
+
+    const handleFillDefaultCheckOut = () => {
+        setCheckOutTimes(prev => {
+            const updated = { ...prev };
+            filteredStaff.forEach(s => {
+                if (needsTime(s.id) && !updated[s.id]) updated[s.id] = DEFAULT_CHECK_OUT;
+            });
+            return updated;
+        });
+    };
+
+    const handleBulkStatus = (newMark) => {
+        setBulkMenuAnchor(null);
+        setAttendanceMarks(prev => {
+            const updated = { ...prev };
+            filteredStaff.forEach(s => { updated[s.id] = newMark; });
+            return updated;
+        });
+        if (newMark === 'Absent' || newMark === 'On Leave') {
+            setCheckInTimes(prev => {
+                const updated = { ...prev };
+                filteredStaff.forEach(s => { updated[s.id] = ''; });
+                return updated;
+            });
+            setCheckOutTimes(prev => {
+                const updated = { ...prev };
+                filteredStaff.forEach(s => { updated[s.id] = ''; });
+                return updated;
+            });
+        }
+    };
+
+    const handleSameTimeToggle = (enabled) => {
+        setSameTimeEnabled(enabled);
+        if (enabled) {
+            if (globalCheckIn)  applyGlobalCheckIn(globalCheckIn);
+            if (globalCheckOut) applyGlobalCheckOut(globalCheckOut);
+        } else {
+            setGlobalCheckIn(''); setGlobalCheckOut('');
+        }
+    };
+
+    const openNotesPopover = (e, id) => { setNotesAnchor(e.currentTarget); setNotesTargetId(id); };
+    const closeNotesPopover = () => { setNotesAnchor(null); setNotesTargetId(null); };
+
+    const handleSaveAttendance = async () => {
+        const missingIn = filteredStaff.filter(s => needsTime(s.id) && !checkInTimes[s.id]);
+        if (missingIn.length > 0) {
+            showSnack(`Check-in required for ${missingIn.length} Present/Late member(s).`, false);
+            return;
+        }
+
+        const datePart = isoToApiDate(attendanceDate);
+
+        const details = filteredStaff.map(s => {
+            const statusUI = attendanceMarks[s.id] || 'Present';
+            const apiStatus = STATUS_UI_TO_API[statusUI] || 'present';
+            const checkIn = needsTime(s.id) ? (checkInTimes[s.id] || getCurrentTime()) : '00:00';
+            const checkOut = needsTime(s.id) ? (checkOutTimes[s.id] || '') : '';
+            const note = (rowNotes[s.id] || '').trim();
+            const work = computeWorkingHours(checkIn, checkOut);
+
+            return {
+                rollNumber: s.rollNumber,
+                // Backward-compat: existing API reads `dateTime`
+                dateTime: `${datePart} ${checkIn}`,
+                status: apiStatus,
+                // Extended manual-entry fields (backend may choose to persist these)
+                checkIn,
+                checkOut,
+                workingMinutes: work ? work.totalMinutes : 0,
+                notes: note,
+                source: 'manual',
+            };
+        });
+
+        const body = {
+            userType: UI_TO_API_USER_TYPE[userTypeFilter] || userTypeFilter.toLowerCase(),
+            date: datePart,
+            source: 'manual',
+            markedBy: currentUserRoll,
+            details,
+        };
+
+        try {
+            if (isCurrentTypeAdded) {
+                await axios.put(updateTeachersAttendance, body, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+            } else {
+                await axios.post(postAttendanceTeachers, body, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+            }
+            showSnack(isCurrentTypeAdded ? 'Attendance updated successfully!' : 'Attendance saved successfully!', true);
+            setIsAttendanceAddedMap(prev => ({ ...prev, [userTypeFilter]: true }));
+        } catch (error) {
+            showSnack(error?.response?.data?.message || 'Failed to save attendance', false);
+        }
+    };
+
+    // ─── Render helpers ──────────────────────────────────────────────────────
+    const statusPill = (value, selected, onClick) => {
+        const s = STATUS_STYLE[value];
+        return (
+            <Box
+                key={value}
+                onClick={onClick}
+                sx={{
+                    px: 1.1, py: '3px', borderRadius: '50px', cursor: 'pointer',
+                    border: `1px solid ${selected ? s.color : '#E5E7EB'}`,
+                    bgcolor: selected ? s.bg : '#fff',
+                    transition: 'all 0.15s',
+                    '&:hover': { borderColor: s.color, bgcolor: s.bg },
+                }}
+            >
+                <Typography sx={{
+                    fontSize: '10.5px', fontWeight: selected ? 700 : 600,
+                    color: selected ? s.color : '#6B7280', whiteSpace: 'nowrap',
+                }}>
+                    {value}
+                </Typography>
+            </Box>
+        );
+    };
+
+    const renderTimeCell = (id, value, onChange, placeholder, icon, activeColor, mode) => {
+        if (!needsTime(id)) {
+            const mark = attendanceMarks[id];
+            return (
+                <Typography sx={{
+                    fontSize: '11px', fontStyle: 'italic', fontWeight: 500,
+                    color: mark === 'Absent' ? '#DC2626' : '#2563EB',
+                }}>
+                    {mark === 'Absent' ? '—' : (mark === 'On Leave' ? 'On Leave' : '—')}
+                </Typography>
+            );
+        }
+        const disabled = sameTimeEnabled;
+        const isEmpty = !value;
+        return (
+            <Tooltip
+                title={disabled ? 'Controlled by "Same time for all" — disable toggle to edit individually' : ''}
+                placement="top" arrow disableHoverListener={!disabled}
+            >
+                <span>
+                    <TextField
+                        type="time"
+                        size="small"
+                        value={value}
+                        disabled={disabled}
+                        onChange={(e) => onChange(id, e.target.value)}
+                        slotProps={{
+                            input: {
+                                startAdornment: (
+                                    <InputAdornment position="start">
+                                        {icon}
+                                    </InputAdornment>
+                                ),
+                            },
+                        }}
+                        sx={{
+                            width: 125,
+                            '& .MuiOutlinedInput-root': {
+                                fontSize: '12px', fontWeight: 600, height: 32, bgcolor: '#fff',
+                                '& fieldset': {
+                                    borderColor: isEmpty && mode === 'in' ? '#FCA5A5' : '#E5E7EB',
+                                    borderWidth: 1,
+                                },
+                                '&:hover fieldset': { borderColor: activeColor },
+                                '&.Mui-focused fieldset': { borderColor: activeColor, borderWidth: 1.5 },
+                                '&.Mui-disabled': {
+                                    bgcolor: '#F9FAFB',
+                                    '& input': { color: '#6B7280', WebkitTextFillColor: '#6B7280' },
+                                },
+                            },
+                        }}
+                    />
+                </span>
+            </Tooltip>
+        );
+    };
+
+    // ─── UI ──────────────────────────────────────────────────────────────────
+    return (
+        <Box>
+            <SnackBar open={open} color={color} setOpen={setOpen} status={status} message={message} />
+
+            {/* Sub-header */}
+            <Box sx={{
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                mb: 2, pb: 1.5, borderBottom: '1px solid #F3F4F6', flexWrap: 'wrap', gap: 1,
+            }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }}>
+                    <Avatar sx={{ bgcolor: '#F0FDF4', width: 38, height: 38 }}>
+                        <PeopleIcon sx={{ color: '#16A34A' }} />
+                    </Avatar>
+                    <Box>
+                        <Typography sx={{ fontSize: '15px', fontWeight: 700, color: '#111827' }}>
+                            Mark Staff Attendance
+                        </Typography>
+                        <Typography sx={{ fontSize: '11px', color: '#6B7280' }}>
+                            Manual entry · {attendanceDate === today ? 'Today' : attendanceDate}
+                        </Typography>
+                    </Box>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{
+                        display: 'flex', alignItems: 'center', gap: 0.6,
+                        bgcolor: '#fff', border: '1px solid #D1D5DB', borderRadius: '8px', px: 1.3, py: 0.3,
+                    }}>
+                        <EventIcon sx={{ fontSize: 16, color: '#6B7280' }} />
+                        <TextField
+                            type="date"
+                            size="small"
+                            value={attendanceDate}
+                            onChange={(e) => setAttendanceDate(e.target.value)}
+                            variant="standard"
+                            sx={{ width: 130 }}
+                            slotProps={{
+                                input: {
+                                    disableUnderline: true,
+                                    style: { fontSize: '12px', fontWeight: 600, color: '#111827' },
+                                },
+                            }}
+                        />
+                    </Box>
+                </Box>
+            </Box>
+
+            {isCurrentTypeAdded && (
+                <Alert
+                    icon={<CheckCircleIcon sx={{ fontSize: 18 }} />}
+                    severity="info"
+                    sx={{ mb: 2, fontSize: '12px', borderRadius: '8px', py: 0.5, '& .MuiAlert-message': { fontSize: '12px' } }}
+                >
+                    Attendance already marked for <strong>{userTypeFilter}</strong> on this date — edits will update the existing record.
+                </Alert>
+            )}
+
+            {/* Counters */}
+            <Grid container spacing={1.5} sx={{ mb: 2 }}>
+                {[
+                    { label: 'Present',  count: counts.present,  ...STATUS_STYLE.Present },
+                    { label: 'Late',     count: counts.late,     ...STATUS_STYLE.Late },
+                    { label: 'Absent',   count: counts.absent,   ...STATUS_STYLE.Absent },
+                    { label: 'On Leave', count: counts.onLeave,  ...STATUS_STYLE['On Leave'] },
+                ].map((item) => (
+                    <Grid size={{ xs: 6, sm: 3 }} key={item.label}>
+                        <Card sx={{ boxShadow: 'none', border: `1px solid ${item.color}33`, borderRadius: '10px', bgcolor: '#fff' }}>
+                            <CardContent sx={{ py: '12px !important', px: 2 }}>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <Box>
+                                        <Typography sx={{ fontSize: '10px', color: '#6B7280', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }}>{item.label}</Typography>
+                                        <Typography sx={{ fontSize: '22px', fontWeight: 800, color: '#111827' }}>{item.count}</Typography>
+                                    </Box>
+                                    <Box sx={{ width: 8, height: 32, bgcolor: item.color, borderRadius: 2 }} />
+                                </Box>
+                            </CardContent>
+                        </Card>
+                    </Grid>
+                ))}
+            </Grid>
+
+            {/* Filters row */}
+            <Box sx={{
+                display: 'flex', alignItems: 'center', gap: 1.2, mb: 1.5, flexWrap: 'wrap',
+            }}>
+                <TextField
+                    size="small"
+                    placeholder="Search staff name or ID..."
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    slotProps={{
+                        input: {
+                            startAdornment: (
+                                <InputAdornment position="start">
+                                    <SearchIcon sx={{ fontSize: 16, color: '#9CA3AF' }} />
+                                </InputAdornment>
+                            ),
+                        },
+                    }}
+                    sx={{
+                        width: 260,
+                        '& .MuiOutlinedInput-root': {
+                            height: 36, fontSize: '13px', borderRadius: '50px', bgcolor: '#fff',
+                            '& fieldset': { borderColor: '#E5E7EB' },
+                        },
+                    }}
+                />
+                <Select
+                    value={userTypeFilter}
+                    onChange={(e) => setUserTypeFilter(e.target.value)}
+                    size="small"
+                    sx={{
+                        minWidth: 160, bgcolor: '#fff', fontSize: '13px', height: 36, borderRadius: '50px',
+                        '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E5E7EB' },
+                    }}
+                >
+                    {userTypes.map(type => (
+                        <MenuItem key={type} value={type} sx={{ fontSize: '13px' }}>{type}</MenuItem>
+                    ))}
+                </Select>
+
+                <Button
+                    size="small" variant="outlined"
+                    startIcon={<DoneAllIcon />}
+                    endIcon={<MoreHorizIcon sx={{ fontSize: 16 }} />}
+                    onClick={(e) => setBulkMenuAnchor(e.currentTarget)}
+                    sx={{
+                        textTransform: 'none', fontSize: '12px', fontWeight: 600, height: 36, borderRadius: '50px',
+                        borderColor: '#D1D5DB', color: '#374151', px: 1.8,
+                        '&:hover': { borderColor: '#9CA3AF', bgcolor: '#F9FAFB' },
+                    }}
+                >
+                    Bulk Actions
+                </Button>
+                <Menu
+                    anchorEl={bulkMenuAnchor}
+                    open={Boolean(bulkMenuAnchor)}
+                    onClose={() => setBulkMenuAnchor(null)}
+                    slotProps={{ paper: { sx: { borderRadius: '10px', minWidth: 200, boxShadow: '0 8px 24px rgba(0,0,0,0.08)', border: '1px solid #E5E7EB', mt: 0.5 } } }}
+                >
+                    {STATUS_OPTIONS.map(opt => (
+                        <MenuItem key={opt} onClick={() => handleBulkStatus(opt)} sx={{ fontSize: '13px', fontWeight: 600 }}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: STATUS_STYLE[opt].color, mr: 1.2 }} />
+                            Mark all as {opt}
+                        </MenuItem>
+                    ))}
+                    <Divider />
+                    <MenuItem onClick={handleFillCurrentTime} sx={{ fontSize: '13px', fontWeight: 600 }}>
+                        <FlashOnIcon sx={{ fontSize: 16, color: '#F97316', mr: 1 }} />
+                        Fill current time (check-in)
+                    </MenuItem>
+                    <MenuItem onClick={handleFillDefaultCheckOut} sx={{ fontSize: '13px', fontWeight: 600 }}>
+                        <LogoutIcon sx={{ fontSize: 16, color: '#2563EB', mr: 1 }} />
+                        Fill default check-out (5:00 PM)
+                    </MenuItem>
+                </Menu>
+
+                <Typography sx={{ fontSize: '12px', color: '#6B7280', ml: 'auto', fontWeight: 500 }}>
+                    {loading ? 'Loading...' : `${filteredStaff.length} member${filteredStaff.length !== 1 ? 's' : ''}`}
+                </Typography>
+            </Box>
+
+            {/* Same-time bar */}
+            <Box sx={{
+                display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5,
+                px: 1.5, py: 1,
+                bgcolor: sameTimeEnabled ? '#F0FDF4' : '#F9FAFB',
+                border: `1px solid ${sameTimeEnabled ? '#86EFAC' : '#E5E7EB'}`,
+                borderRadius: '10px',
+                transition: 'all 0.2s',
+                flexWrap: 'wrap',
+            }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                    <Switch
+                        checked={sameTimeEnabled}
+                        onChange={(e) => handleSameTimeToggle(e.target.checked)}
+                        size="small"
+                        sx={{
+                            '& .MuiSwitch-switchBase.Mui-checked': { color: '#16A34A' },
+                            '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { bgcolor: '#16A34A' },
+                        }}
+                    />
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: sameTimeEnabled ? '#16A34A' : '#374151' }}>
+                        Same time for all
+                    </Typography>
+                    <Tooltip title="Sets one check-in + check-out for every Present/Late member at once" arrow placement="top">
+                        <InfoOutlinedIcon sx={{ fontSize: 14, color: '#9CA3AF', cursor: 'help' }} />
+                    </Tooltip>
+                </Box>
+
+                {sameTimeEnabled && (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Typography sx={{ fontSize: '11px', fontWeight: 600, color: '#6B7280' }}>Check-In:</Typography>
+                        <TextField
+                            type="time" size="small" value={globalCheckIn}
+                            onChange={(e) => applyGlobalCheckIn(e.target.value)}
+                            slotProps={{ input: { startAdornment: <InputAdornment position="start"><AccessTimeIcon sx={{ fontSize: 14, color: '#16A34A' }} /></InputAdornment> } }}
+                            sx={{ width: 140, '& .MuiOutlinedInput-root': { height: 32, fontSize: '12px', fontWeight: 600, bgcolor: '#fff' } }}
+                        />
+                        <Typography sx={{ fontSize: '11px', fontWeight: 600, color: '#6B7280' }}>Check-Out:</Typography>
+                        <TextField
+                            type="time" size="small" value={globalCheckOut}
+                            onChange={(e) => applyGlobalCheckOut(e.target.value)}
+                            slotProps={{ input: { startAdornment: <InputAdornment position="start"><LogoutIcon sx={{ fontSize: 14, color: '#2563EB' }} /></InputAdornment> } }}
+                            sx={{ width: 140, '& .MuiOutlinedInput-root': { height: 32, fontSize: '12px', fontWeight: 600, bgcolor: '#fff' } }}
+                        />
+                    </Box>
+                )}
+
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, ml: 'auto' }}>
+                    <Button size="small" startIcon={<FlashOnIcon sx={{ fontSize: 14 }} />} onClick={handleFillCurrentTime}
+                        sx={{ textTransform: 'none', fontSize: '11px', fontWeight: 600, color: '#F97316', '&:hover': { bgcolor: '#FFF7ED' } }}>
+                        Use Current Time
+                    </Button>
+                </Box>
+            </Box>
+
+            {/* Table */}
+            <Card sx={{ boxShadow: 'none', border: '1px solid #E5E7EB', borderRadius: '10px', bgcolor: '#fff', overflow: 'hidden' }}>
+                {loading ? (
+                    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', py: 6 }}>
+                        <CircularProgress size={28} sx={{ color: '#16A34A' }} />
+                        <Typography sx={{ ml: 2, fontSize: '13px', color: '#6B7280' }}>Loading staff list...</Typography>
+                    </Box>
+                ) : (
+                    <TableContainer sx={{ maxHeight: '52vh' }}>
+                        <Table size="small" stickyHeader>
+                            <TableHead>
+                                <TableRow sx={{ '& th': { bgcolor: '#F9FAFB', fontWeight: 700, fontSize: '10px', color: '#6B7280', textTransform: 'uppercase', letterSpacing: 0.4, borderBottom: '1px solid #E5E7EB' } }}>
+                                    <TableCell sx={{ width: 42 }}>#</TableCell>
+                                    <TableCell>Staff Member</TableCell>
+                                    <TableCell>Role</TableCell>
+                                    <TableCell sx={{ minWidth: 280 }}>Status</TableCell>
+                                    <TableCell>Check-In</TableCell>
+                                    <TableCell>Check-Out</TableCell>
+                                    <TableCell>Working Hrs</TableCell>
+                                    <TableCell sx={{ width: 54, textAlign: 'center' }}>Notes</TableCell>
+                                </TableRow>
+                            </TableHead>
+                            <TableBody>
+                                {filteredStaff.length === 0 ? (
+                                    <TableRow>
+                                        <TableCell colSpan={8} align="center">
+                                            <Typography sx={{ fontSize: '13px', color: '#9CA3AF', py: 4 }}>
+                                                {staffList.length === 0 ? 'No staff data available for this date' : 'No staff found'}
+                                            </Typography>
+                                        </TableCell>
+                                    </TableRow>
+                                ) : filteredStaff.map((staff, idx) => {
+                                    const mark   = attendanceMarks[staff.id] || 'Present';
+                                    const inT    = checkInTimes[staff.id]    || '';
+                                    const outT   = checkOutTimes[staff.id]   || '';
+                                    const note   = rowNotes[staff.id]        || '';
+                                    const work   = computeWorkingHours(inT, outT);
+                                    const roleConf = ROLE_CONFIG[staff.role] || { color: '#6B7280', bg: '#F3F4F6' };
+
+                                    return (
+                                        <TableRow key={staff.id}
+                                            sx={{ '&:hover': { bgcolor: '#FAFBFD' }, '& td': { borderBottom: '1px solid #F3F4F6' } }}
+                                        >
+                                            <TableCell>
+                                                <Typography sx={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500 }}>{idx + 1}</Typography>
+                                            </TableCell>
+                                            <TableCell>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.1 }}>
+                                                    <Avatar src={staff.filePath || undefined}
+                                                        sx={{ width: 32, height: 32, bgcolor: '#3457D5', fontSize: '11px', fontWeight: 700 }}>
+                                                        {staff.avatar}
+                                                    </Avatar>
+                                                    <Box>
+                                                        <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#111827' }}>{staff.name}</Typography>
+                                                        <Typography sx={{ fontSize: '10px', color: '#9CA3AF' }}>{staff.rollNumber}</Typography>
+                                                    </Box>
+                                                </Box>
+                                            </TableCell>
+                                            <TableCell>
+                                                <Chip label={staff.role} size="small"
+                                                    sx={{ bgcolor: roleConf.bg, color: roleConf.color, fontWeight: 600, fontSize: '10px', height: 20 }} />
+                                            </TableCell>
+                                            <TableCell>
+                                                <Box sx={{ display: 'flex', gap: 0.6, flexWrap: 'wrap' }}>
+                                                    {STATUS_OPTIONS.map(opt =>
+                                                        statusPill(opt, mark === opt, () => handleMarkChange(staff.id, opt))
+                                                    )}
+                                                </Box>
+                                            </TableCell>
+                                            <TableCell>
+                                                {renderTimeCell(
+                                                    staff.id, inT, handleCheckInChange, 'HH:MM',
+                                                    <AccessTimeIcon sx={{ fontSize: 14, color: '#16A34A' }} />,
+                                                    '#16A34A', 'in'
+                                                )}
+                                            </TableCell>
+                                            <TableCell>
+                                                {renderTimeCell(
+                                                    staff.id, outT, handleCheckOutChange, 'HH:MM',
+                                                    <LogoutIcon sx={{ fontSize: 14, color: '#2563EB' }} />,
+                                                    '#2563EB', 'out'
+                                                )}
+                                            </TableCell>
+                                            <TableCell>
+                                                {needsTime(staff.id) && work ? (
+                                                    <Chip size="small" label={work.label}
+                                                        sx={{ bgcolor: '#F3F4F6', color: '#111827', fontWeight: 700, fontSize: '11px', height: 22 }} />
+                                                ) : (
+                                                    <Typography sx={{ fontSize: '11px', color: '#D1D5DB' }}>—</Typography>
+                                                )}
+                                            </TableCell>
+                                            <TableCell align="center">
+                                                <Tooltip title={note ? note : 'Add note'} placement="top" arrow>
+                                                    <IconButton size="small"
+                                                        onClick={(e) => openNotesPopover(e, staff.id)}
+                                                        sx={{
+                                                            color: note ? '#F97316' : '#9CA3AF',
+                                                            bgcolor: note ? '#FFF7ED' : 'transparent',
+                                                            '&:hover': { bgcolor: '#FFF7ED', color: '#F97316' },
+                                                        }}
+                                                    >
+                                                        <StickyNote2Icon sx={{ fontSize: 16 }} />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+                    </TableContainer>
+                )}
+
+                {/* Footer */}
+                {!loading && (
+                    <Box sx={{
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                        px: 2, py: 1.2, borderTop: '1px solid #F3F4F6', bgcolor: '#FAFBFD',
+                    }}>
+                        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+                            <Typography sx={{ fontSize: '12px', color: '#6B7280' }}>
+                                <strong style={{ color: '#111827' }}>{filteredStaff.length}</strong> staff
+                            </Typography>
+                            <Divider orientation="vertical" flexItem />
+                            <Typography sx={{ fontSize: '11px', color: '#6B7280' }}>
+                                Present <strong style={{ color: '#16A34A' }}>{counts.present}</strong>
+                                {' · '}Late <strong style={{ color: '#EA580C' }}>{counts.late}</strong>
+                                {' · '}Absent <strong style={{ color: '#DC2626' }}>{counts.absent}</strong>
+                                {' · '}Leave <strong style={{ color: '#2563EB' }}>{counts.onLeave}</strong>
+                            </Typography>
+                        </Box>
+                        <Button
+                            variant="contained"
+                            startIcon={<SaveIcon />}
+                            onClick={handleSaveAttendance}
+                            disabled={staffList.length === 0}
+                            sx={{
+                                textTransform: 'none', fontSize: '13px', fontWeight: 700,
+                                bgcolor: isCurrentTypeAdded ? '#2563EB' : '#16A34A',
+                                borderRadius: '8px', px: 3, boxShadow: 'none',
+                                '&:hover': { bgcolor: isCurrentTypeAdded ? '#1D4ED8' : '#15803D', boxShadow: 'none' },
+                            }}
+                        >
+                            {isCurrentTypeAdded ? 'Update Attendance' : 'Save Attendance'}
+                        </Button>
+                    </Box>
+                )}
+            </Card>
+
+            {/* Notes popover */}
+            <Popover
+                open={Boolean(notesAnchor)}
+                anchorEl={notesAnchor}
+                onClose={closeNotesPopover}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                slotProps={{ paper: { sx: { borderRadius: '10px', border: '1px solid #E5E7EB', boxShadow: '0 8px 24px rgba(0,0,0,0.08)', mt: 0.5 } } }}
+            >
+                <Paper sx={{ p: 1.5, width: 280 }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#111827', mb: 0.8 }}>
+                        Add Note
+                    </Typography>
+                    <TextField
+                        multiline minRows={3} fullWidth size="small"
+                        placeholder="Remarks for this day (optional)"
+                        value={notesTargetId ? (rowNotes[notesTargetId] || '') : ''}
+                        onChange={(e) => setRowNotes(prev => ({ ...prev, [notesTargetId]: e.target.value }))}
+                        sx={{ '& .MuiOutlinedInput-root': { fontSize: '12px', borderRadius: '8px' } }}
+                    />
+                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>
+                        <Button size="small" onClick={closeNotesPopover}
+                            sx={{ textTransform: 'none', fontSize: '12px', fontWeight: 600, color: '#111827' }}>
+                            Done
+                        </Button>
+                    </Box>
+                </Paper>
+            </Popover>
+        </Box>
+    );
+}
