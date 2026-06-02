@@ -1,8 +1,5 @@
 // Production Link 
-const baseApiurl = `https://schoolcommunication-gmdtekepd3g3ffb9.canadacentral-01.azurewebsites.net/api/`;
-
-// UAT Link
-// const baseApiurl = `https://schoolcommunicationwebapimsmsuat-dredbbfmhzergfhw.canadacentral-01.azurewebsites.net/api/`;
+const baseApiurl = `https://schoolcommunicationwebapicrescent-ckabdjgnbxdqfxge.canadacentral-01.azurewebsites.net/api/`;
 
 const Login = `${baseApiurl}Login`;
 

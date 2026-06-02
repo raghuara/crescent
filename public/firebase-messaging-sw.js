@@ -19,8 +19,8 @@ messaging.onBackgroundMessage((payload) => {
     const notificationTitle = payload.notification?.title || "New Notification";
     const notificationOptions = {
         body: payload.notification?.body || "You have a new message.",
-        icon: "/Images/MSMSLogo.png",
-        image:"/Images/MSMSLogo.png",
+        icon: "/Images/Crescent school logo.jpeg",
+        image:"/Images/Crescent school logo.jpeg",
     };
 
     // self.registration.showNotification(notificationTitle, notificationOptions);

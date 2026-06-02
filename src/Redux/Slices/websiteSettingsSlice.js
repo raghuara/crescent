@@ -1,9 +1,9 @@
 import { createSlice } from '@reduxjs/toolkit';
-import LogoImage from '../../Images/Login/MSMSLogo.png';
+import LogoImage from '../../Images/Login/Crescent school logo.jpeg';
 
 const initialState = {
   logo: LogoImage,
-  title: "MORNING STAR MATRICULATION SCHOOL",
+  title: "CRESCENT NURSERY AND PRIMARY SCHOOL",
   darkColor: "#EEA200",
   mainColor: "#FCBE3A",
   lightColor: "#FFF7E5",

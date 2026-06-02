@@ -20,7 +20,7 @@ import { loginSuccess } from '../Redux/Slices/AuthSlice';
 import { setVersion } from '../Redux/Slices/versionSlice';
 import { generateToken } from '../Components/Notification/Firebase';
 import productLogo from '../Images/Login/SchoolMate Logo.png'
-import SchoolLogo from '../Images/Login/MSMSLogo.png'
+import SchoolLogo from '../Images/Login/Crescent school logo.jpeg'
 import { broadcastLogin, generateSessionId } from '../Redux/Slices/sessionManager';
 
 export default function LoginPage() {
@@ -197,7 +197,7 @@ export default function LoginPage() {
                         lg: 6
                     }}
                 >
-                    
+
 
                     <motion.img
                         initial={{ opacity: 0, x: -50 }}
@@ -221,9 +221,9 @@ export default function LoginPage() {
                         backgroundColor: "#ffffff",
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: "center", 
+                        justifyContent: "center",
                         p: { xs: 3, md: 4 },
-                        height: "100%"  
+                        height: "100%"
                     }}
                     size={{
                         xs: 12,
@@ -232,8 +232,8 @@ export default function LoginPage() {
                         lg: 6
                     }}
                 >
-                   
-                    
+
+
                     <Box sx={{ width: "100%", maxWidth: "460px", position: "relative", zIndex: 1 }}>
                         {/* Title */}
                         <Box sx={{ display: "flex", justifyContent: "center", mb: 2 }}>
@@ -296,71 +296,71 @@ export default function LoginPage() {
                                 animate={{ opacity: 1, x: 0 }}
                                 transition={{ duration: 0.5, delay: 0.4, ease: "easeOut" }}
                             >
-                            <Box sx={{ mb: 2.5 }}>
-                                <Typography
-                                    sx={{
-                                        fontSize: "15px",
-                                        fontWeight: 600,
-                                        color: "#2d3748",
-                                        mb: 1
-                                    }}
-                                >
-                                    Login ID
-                                </Typography>
-                                <TextField
-                                    fullWidth
-                                    id="outlined-username"
-                                    placeholder="Enter your unique ID"
-                                    variant="outlined"
-                                    value={userId}
-                                    onChange={(e) => setUserId(e.target.value)}
-                                    sx={{
-                                        "& .MuiOutlinedInput-root": {
-                                            borderRadius: "12px",
-                                            backgroundColor: "#f7fafc",
-                                            transition: "all 0.2s",
-                                            "& fieldset": {
-                                                borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#e2e8f0",
-                                                borderWidth: "2px",
-                                            },
-                                            "&:hover": {
-                                                backgroundColor: "#edf2f7",
-                                                "& fieldset": {
-                                                    borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#cbd5e0",
-                                                }
-                                            },
-                                            "&.Mui-focused": {
-                                                backgroundColor: "#ffffff",
-                                                "& fieldset": {
-                                                    borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#4299e1",
-                                                    borderWidth: "2px",
-                                                }
-                                            },
-                                            "& input": {
-                                                padding: "15px 18px",
-                                                fontSize: "15px",
-                                                color: "#2d3748",
-                                                fontWeight: 500,
-                                            },
-                                        }
-                                    }}
-                                />
-                                {activateError && (
+                                <Box sx={{ mb: 2.5 }}>
                                     <Typography
                                         sx={{
-                                            color: "#f56565",
-                                            mt: 1,
-                                            fontSize: "13px",
-                                            display: "flex",
-                                            alignItems: "center",
-                                            fontWeight: 500
+                                            fontSize: "15px",
+                                            fontWeight: 600,
+                                            color: "#2d3748",
+                                            mb: 1
                                         }}
                                     >
-                                        <ErrorIcon sx={{ fontSize: "17px", mr: 0.5 }} />
-                                        Incorrect Unique ID
+                                        Login ID
                                     </Typography>
-                                )}
-                            </Box>
+                                    <TextField
+                                        fullWidth
+                                        id="outlined-username"
+                                        placeholder="Enter your unique ID"
+                                        variant="outlined"
+                                        value={userId}
+                                        onChange={(e) => setUserId(e.target.value)}
+                                        sx={{
+                                            "& .MuiOutlinedInput-root": {
+                                                borderRadius: "12px",
+                                                backgroundColor: "#f7fafc",
+                                                transition: "all 0.2s",
+                                                "& fieldset": {
+                                                    borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#e2e8f0",
+                                                    borderWidth: "2px",
+                                                },
+                                                "&:hover": {
+                                                    backgroundColor: "#edf2f7",
+                                                    "& fieldset": {
+                                                        borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#cbd5e0",
+                                                    }
+                                                },
+                                                "&.Mui-focused": {
+                                                    backgroundColor: "#ffffff",
+                                                    "& fieldset": {
+                                                        borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#4299e1",
+                                                        borderWidth: "2px",
+                                                    }
+                                                },
+                                                "& input": {
+                                                    padding: "15px 18px",
+                                                    fontSize: "15px",
+                                                    color: "#2d3748",
+                                                    fontWeight: 500,
+                                                },
+                                            }
+                                        }}
+                                    />
+                                    {activateError && (
+                                        <Typography
+                                            sx={{
+                                                color: "#f56565",
+                                                mt: 1,
+                                                fontSize: "13px",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                fontWeight: 500
+                                            }}
+                                        >
+                                            <ErrorIcon sx={{ fontSize: "17px", mr: 0.5 }} />
+                                            Incorrect Unique ID
+                                        </Typography>
+                                    )}
+                                </Box>
                             </motion.div>
 
                             {/* Password Field */}
@@ -369,98 +369,98 @@ export default function LoginPage() {
                                 animate={{ opacity: 1, x: 0 }}
                                 transition={{ duration: 0.5, delay: 0.5, ease: "easeOut" }}
                             >
-                            <Box sx={{ mb: 1.5 }}>
-                                <Typography
-                                    sx={{
-                                        fontSize: "15px",
-                                        fontWeight: 600,
-                                        color: "#2d3748",
-                                        mb: 1
-                                    }}
-                                >
-                                    Password
-                                </Typography>
-                                <TextField
-                                    fullWidth
-                                    id="outlined-password"
-                                    placeholder="Enter your password"
-                                    variant="outlined"
-                                    type={showPassword ? 'text' : 'password'}
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    required
-                                    autoComplete='off'
-                                    inputProps={{
-                                        onCopy: (e) => e.preventDefault(),
-                                        onPaste: (e) => e.preventDefault(),
-                                        onCut: (e) => e.preventDefault(),
-                                    }}
-                                    InputProps={{
-                                        endAdornment: (
-                                            <InputAdornment position="end">
-                                                <IconButton
-                                                    aria-label="toggle password visibility"
-                                                    onClick={togglePasswordVisibility}
-                                                    edge="end"
-                                                    sx={{
-                                                        color: "#718096",
-                                                        "&:hover": {
-                                                            backgroundColor: "rgba(0,0,0,0.04)"
-                                                        }
-                                                    }}
-                                                >
-                                                    {showPassword ? <VisibilityIcon /> : <VisibilityOffIcon />}
-                                                </IconButton>
-                                            </InputAdornment>
-                                        ),
-                                    }}
-                                    sx={{
-                                        "& .MuiOutlinedInput-root": {
-                                            borderRadius: "12px",
-                                            backgroundColor: "#f7fafc",
-                                            transition: "all 0.2s",
-                                            "& fieldset": {
-                                                borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#e2e8f0",
-                                                borderWidth: "2px",
-                                            },
-                                            "&:hover": {
-                                                backgroundColor: "#edf2f7",
-                                                "& fieldset": {
-                                                    borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#cbd5e0",
-                                                }
-                                            },
-                                            "&.Mui-focused": {
-                                                backgroundColor: "#ffffff",
-                                                "& fieldset": {
-                                                    borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#4299e1",
-                                                    borderWidth: "2px",
-                                                }
-                                            },
-                                            "& input": {
-                                                padding: "15px 18px",
-                                                fontSize: "15px",
-                                                color: "#2d3748",
-                                                fontWeight: 500,
-                                            },
-                                        }
-                                    }}
-                                />
-                                {activateError && (
+                                <Box sx={{ mb: 1.5 }}>
                                     <Typography
                                         sx={{
-                                            color: "#f56565",
-                                            mt: 1,
-                                            fontSize: "13px",
-                                            display: "flex",
-                                            alignItems: "center",
-                                            fontWeight: 500
+                                            fontSize: "15px",
+                                            fontWeight: 600,
+                                            color: "#2d3748",
+                                            mb: 1
                                         }}
                                     >
-                                        <ErrorIcon sx={{ fontSize: "17px", mr: 0.5 }} />
-                                        Incorrect Password
+                                        Password
                                     </Typography>
-                                )}
-                            </Box>
+                                    <TextField
+                                        fullWidth
+                                        id="outlined-password"
+                                        placeholder="Enter your password"
+                                        variant="outlined"
+                                        type={showPassword ? 'text' : 'password'}
+                                        value={password}
+                                        onChange={(e) => setPassword(e.target.value)}
+                                        required
+                                        autoComplete='off'
+                                        inputProps={{
+                                            onCopy: (e) => e.preventDefault(),
+                                            onPaste: (e) => e.preventDefault(),
+                                            onCut: (e) => e.preventDefault(),
+                                        }}
+                                        InputProps={{
+                                            endAdornment: (
+                                                <InputAdornment position="end">
+                                                    <IconButton
+                                                        aria-label="toggle password visibility"
+                                                        onClick={togglePasswordVisibility}
+                                                        edge="end"
+                                                        sx={{
+                                                            color: "#718096",
+                                                            "&:hover": {
+                                                                backgroundColor: "rgba(0,0,0,0.04)"
+                                                            }
+                                                        }}
+                                                    >
+                                                        {showPassword ? <VisibilityIcon /> : <VisibilityOffIcon />}
+                                                    </IconButton>
+                                                </InputAdornment>
+                                            ),
+                                        }}
+                                        sx={{
+                                            "& .MuiOutlinedInput-root": {
+                                                borderRadius: "12px",
+                                                backgroundColor: "#f7fafc",
+                                                transition: "all 0.2s",
+                                                "& fieldset": {
+                                                    borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#e2e8f0",
+                                                    borderWidth: "2px",
+                                                },
+                                                "&:hover": {
+                                                    backgroundColor: "#edf2f7",
+                                                    "& fieldset": {
+                                                        borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#cbd5e0",
+                                                    }
+                                                },
+                                                "&.Mui-focused": {
+                                                    backgroundColor: "#ffffff",
+                                                    "& fieldset": {
+                                                        borderColor: activateError ? "#f56565" : activateSuccess ? "#48bb78" : "#4299e1",
+                                                        borderWidth: "2px",
+                                                    }
+                                                },
+                                                "& input": {
+                                                    padding: "15px 18px",
+                                                    fontSize: "15px",
+                                                    color: "#2d3748",
+                                                    fontWeight: 500,
+                                                },
+                                            }
+                                        }}
+                                    />
+                                    {activateError && (
+                                        <Typography
+                                            sx={{
+                                                color: "#f56565",
+                                                mt: 1,
+                                                fontSize: "13px",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                fontWeight: 500
+                                            }}
+                                        >
+                                            <ErrorIcon sx={{ fontSize: "17px", mr: 0.5 }} />
+                                            Incorrect Password
+                                        </Typography>
+                                    )}
+                                </Box>
                             </motion.div>
 
                             {/* Forgot Password */}
@@ -469,30 +469,30 @@ export default function LoginPage() {
                                 animate={{ opacity: 1 }}
                                 transition={{ duration: 0.5, delay: 0.6, ease: "easeOut" }}
                             >
-                            <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 3 }}>
-                                <motion.div
-                                    animate={{
-                                        opacity: [1, 0.7, 1]
-                                    }}
-                                    transition={{
-                                        duration: 2,
-                                        repeat: Infinity,
-                                        ease: "easeInOut"
-                                    }}
-                                >
-                                    <Link
-                                        to="#"
-                                        style={{
-                                            color: "#4299e1",
-                                            textDecoration: "none",
-                                            fontSize: "14px",
-                                            fontWeight: 600,
+                                <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 3 }}>
+                                    <motion.div
+                                        animate={{
+                                            opacity: [1, 0.7, 1]
+                                        }}
+                                        transition={{
+                                            duration: 2,
+                                            repeat: Infinity,
+                                            ease: "easeInOut"
                                         }}
                                     >
-                                        Forgot Password?
-                                    </Link>
-                                </motion.div>
-                            </Box>
+                                        <Link
+                                            to="#"
+                                            style={{
+                                                color: "#4299e1",
+                                                textDecoration: "none",
+                                                fontSize: "14px",
+                                                fontWeight: 600,
+                                            }}
+                                        >
+                                            Forgot Password?
+                                        </Link>
+                                    </motion.div>
+                                </Box>
                             </motion.div>
 
                             {/* Login Button */}
@@ -514,34 +514,34 @@ export default function LoginPage() {
                                     } : { duration: 0 }
                                 }}
                             >
-                            <Button
-                                type='submit'
-                                fullWidth
-                                disabled={!isButtonEnabled}
-                                variant="contained"
-                                sx={{
-                                    backgroundColor: isButtonEnabled ? "#4299e1" : "#e2e8f0",
-                                    color: isButtonEnabled ? "#ffffff" : "#a0aec0",
-                                    padding: "12px 24px",
-                                    fontSize: "16px",
-                                    fontWeight: 700,
-                                    borderRadius: "999px",
-                                    textTransform: "none",
-                                    boxShadow: "none",
-                                    transition: "all 0.3s ease",
-                                    "&:hover": {
-                                        backgroundColor: isButtonEnabled ? "#3182ce" : "#e2e8f0",
-                                        transform: isButtonEnabled ? "translateY(-2px)" : "none",
-                                        boxShadow: isButtonEnabled ? "0 6px 20px rgba(66, 153, 225, 0.5)" : "none",
-                                    },
-                                    "&.Mui-disabled": {
-                                        backgroundColor: "#e2e8f0",
-                                        color: "#a0aec0"
-                                    }
-                                }}
-                            >
-                                Login
-                            </Button>
+                                <Button
+                                    type='submit'
+                                    fullWidth
+                                    disabled={!isButtonEnabled}
+                                    variant="contained"
+                                    sx={{
+                                        backgroundColor: isButtonEnabled ? "#4299e1" : "#e2e8f0",
+                                        color: isButtonEnabled ? "#ffffff" : "#a0aec0",
+                                        padding: "12px 24px",
+                                        fontSize: "16px",
+                                        fontWeight: 700,
+                                        borderRadius: "999px",
+                                        textTransform: "none",
+                                        boxShadow: "none",
+                                        transition: "all 0.3s ease",
+                                        "&:hover": {
+                                            backgroundColor: isButtonEnabled ? "#3182ce" : "#e2e8f0",
+                                            transform: isButtonEnabled ? "translateY(-2px)" : "none",
+                                            boxShadow: isButtonEnabled ? "0 6px 20px rgba(66, 153, 225, 0.5)" : "none",
+                                        },
+                                        "&.Mui-disabled": {
+                                            backgroundColor: "#e2e8f0",
+                                            color: "#a0aec0"
+                                        }
+                                    }}
+                                >
+                                    Login
+                                </Button>
                             </motion.div>
 
                             {/* Footer */}
@@ -557,22 +557,22 @@ export default function LoginPage() {
                                     }
                                 }}
                             >
-                            <Box sx={{ mt: 3, textAlign: "center" }}>
-                                <Typography sx={{ fontSize: "13px", color: "#a0aec0", mb: 1 }}>
-                                    Secure Login • SchoolMate © 2024
-                                </Typography>
-                                <Typography sx={{ fontSize: "12px", color: "#cbd5e0" }}>
-                                    Protected by enterprise-grade security
-                                </Typography>
-                            </Box>
+                                <Box sx={{ mt: 3, textAlign: "center" }}>
+                                    <Typography sx={{ fontSize: "13px", color: "#a0aec0", mb: 1 }}>
+                                        Secure Login • SchoolMate © 2024
+                                    </Typography>
+                                    <Typography sx={{ fontSize: "12px", color: "#cbd5e0" }}>
+                                        Protected by enterprise-grade security
+                                    </Typography>
+                                </Box>
                             </motion.div>
                         </Form>
-                        {/* <Button
+                        <Button
                             onClick={handleOpenVersionDialog}
                             sx={{ textTransform: 'none', fontSize: '12px', color: '#a0aec0' }}
                         >
                             Version Change
-                        </Button> */}
+                        </Button>
 
                         {/* Version Control Dialog */}
                         <Dialog open={versionDialogOpen} onClose={() => setVersionDialogOpen(false)} PaperProps={{ sx: { borderRadius: '16px', minWidth: '320px', p: 1 } }}>
@@ -621,7 +621,7 @@ export default function LoginPage() {
                             </DialogActions>
                         </Dialog>
                     </Box>
-                   
+
                 </Grid>
             </Grid>
         </Box>
